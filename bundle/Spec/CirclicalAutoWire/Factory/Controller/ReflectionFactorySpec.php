@@ -7,6 +7,8 @@ use Interop\Container\ContainerInterface;
 use PhpSpec\ObjectBehavior;
 use Spec\CirclicalAutoWire\Controller\AnnotatedController;
 use Spec\CirclicalAutoWire\Controller\ControllerWithParameters;
+use Spec\CirclicalAutoWire\Controller\ControllerWithUnresolvableParameter;
+use Laminas\ServiceManager\Exception\ServiceNotCreatedException;
 use Spec\CirclicalAutoWire\Form\DummyForm;
 use Spec\CirclicalAutoWire\Model\DummyObject;
 use Laminas\EventManager\EventManager;
@@ -55,6 +57,14 @@ class ReflectionFactorySpec extends ObjectBehavior
     function it_creates_parameterless_controllers(ContainerInterface $interface)
     {
         $this->__invoke($interface, AnnotatedController::class);
+    }
+
+    function it_throws_when_a_constructor_dependency_cannot_be_created(ContainerInterface $interface)
+    {
+        $interface->get(DummyObject::class)->willThrow(new \RuntimeException('not registered'));
+
+        $this->shouldThrow(ServiceNotCreatedException::class)
+            ->during('__invoke', [$interface, ControllerWithUnresolvableParameter::class]);
     }
 
 }

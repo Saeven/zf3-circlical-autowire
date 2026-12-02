@@ -6,34 +6,33 @@ jobs:
   phpspec-tests:
     runs-on: ${{ matrix.operating-system }}
     strategy:
+      fail-fast: false
       matrix:
-        operating-system: [ ubuntu-20.04 ]
-        php-versions: ['8.0.12', '8.1', '8.2', '8.3' ]
+        operating-system: [ ubuntu-latest ]
+        php-versions: [ '8.0', '8.1', '8.2', '8.3', '8.4' ]
     name: Evaluate Behavior, ${{ matrix.php-versions }} on ${{ matrix.operating-system }}
     steps:
       # Get the source code
       - name: Checkout
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
       # Prepare PHP
       - name: Install PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php-versions }}
-          extensions: xdebug
-        env:
-          fail-fast: false
-      # Composer Install
+          coverage: xdebug
+          tools: composer:v2
+      # No lock file is committed, so resolve dependencies for this PHP version
       - name: Composer Install
-        uses: php-actions/composer@v5
-        with:
-          php_version: ${{ matrix.php-versions }}
-          dev: yes
-          interaction: no
-          args: --prefer-source
-          version: 2
+        run: composer update --no-interaction --no-progress --prefer-dist
       # Execute PHPSpec
       - name: Execute PHPSpec
-        run: XDEBUG_MODE=coverage vendor/bin/phpspec --config=phpspec.yml run
-
-
-
+        run: vendor/bin/phpspec run --config=phpspec.yml --no-interaction
+      # Enforce full line coverage once, on the newest PHP
+      - name: Enforce 100% coverage
+        if: matrix.php-versions == '8.4'
+        run: |
+          XDEBUG_MODE=coverage vendor/bin/phpspec run --config=phpspec-coverage.yml --no-interaction
+          php -r '$m = simplexml_load_file("build/coverage.xml")->project->metrics;
+            printf("Covered %d of %d statements\n", $m["coveredstatements"], $m["statements"]);
+            exit((int) $m["coveredstatements"] === (int) $m["statements"] ? 0 : 1);'

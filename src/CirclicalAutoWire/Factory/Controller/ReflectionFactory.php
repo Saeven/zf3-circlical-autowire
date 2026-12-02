@@ -7,6 +7,7 @@ namespace CirclicalAutoWire\Factory\Controller;
 use Exception;
 use Laminas\EventManager\EventManager;
 use Laminas\Form\FormElementManager;
+use Laminas\ServiceManager\Exception\ServiceNotCreatedException;
 use Laminas\ServiceManager\Factory\AbstractFactoryInterface;
 use Laminas\Validator\ValidatorPluginManager;
 use Psr\Container\ContainerExceptionInterface;
@@ -48,6 +49,7 @@ final class ReflectionFactory implements AbstractFactoryInterface
      * @throws NotFoundExceptionInterface
      * @throws ContainerExceptionInterface
      * @throws ReflectionException
+     * @throws ServiceNotCreatedException
      */
     public function __invoke(ContainerInterface $container, $requestedName, ?array $options = null)
     {
@@ -79,8 +81,12 @@ final class ReflectionFactory implements AbstractFactoryInterface
                                 $parameterInstances[] = $parentLocator->get($className);
                             }
                         } catch (Exception $exception) {
-                            echo $exception->getMessage();
-                            die(self::class . " couldn't create an instance of <b>$className</b> to satisfy the constructor for <b>$requestedName</b> at param $parameter.");
+                            throw new ServiceNotCreatedException(
+                                self::class . " couldn't create an instance of $className to satisfy the constructor"
+                                . " for $requestedName at param \${$parameter->getName()}: " . $exception->getMessage(),
+                                0,
+                                $exception
+                            );
                         }
                     }
                 }

@@ -2,10 +2,11 @@
 
 namespace Spec\CirclicalAutoWire\Service;
 
-use Doctrine\Common\Annotations\AnnotationRegistry;
 use Spec\CirclicalAutoWire\Controller\AnnotatedController;
 use Spec\CirclicalAutoWire\Controller\ChildRouteController;
 use Spec\CirclicalAutoWire\Controller\DistantChildRouteController;
+use Spec\CirclicalAutoWire\Controller\GrandchildRouteController;
+use Spec\CirclicalAutoWire\Controller\OrphanRouteController;
 use Spec\CirclicalAutoWire\Controller\OtherAnnotationsController;
 use Spec\CirclicalAutoWire\Controller\OtherAnnotationsTypeErrorController;
 use Spec\CirclicalAutoWire\Controller\SameNameAController;
@@ -164,6 +165,69 @@ class RouterServiceSpec extends ObjectBehavior
         $this->compile();
     }
 
+    function it_parses_grandchild_routes($routeStack)
+    {
+        $routeStack->addRoute('icecream', [
+            'type' => Literal::class,
+            'options' => [
+                'route' => '/icecream',
+                'defaults' => [
+                    'controller' => ChildRouteController::class,
+                    'action' => 'index',
+                ],
+            ],
+            'may_terminate' => true,
+            'child_routes' => [
+                'eat' => [
+                    'type' => Literal::class,
+                    'options' => [
+                        'route' => "/eat",
+                        'defaults' => [
+                            'controller' => ChildRouteController::class,
+                            'action' => 'eat',
+                        ],
+                    ],
+                    'child_routes' => [
+                        'slowly' => [
+                            'type' => Literal::class,
+                            'options' => [
+                                'route' => "/slowly",
+                                'defaults' => [
+                                    'controller' => GrandchildRouteController::class,
+                                    'action' => 'slowly',
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+                'select' => [
+                    'type' => Segment::class,
+                    'options' => [
+                        'route' => "/select/:flavor",
+                        'defaults' => [
+                            'controller' => ChildRouteController::class,
+                            'action' => 'selectFlavor',
+                        ],
+                        'constraints' => [
+                            'flavor' => '\d',
+                        ],
+                    ],
+                ],
+            ],
+        ])->shouldBeCalled();
+
+        $this->parseController(ChildRouteController::class);
+        $this->parseController(GrandchildRouteController::class);
+        $this->compile();
+    }
+
+    function it_refuses_to_compile_routes_whose_parent_is_undefined()
+    {
+        $this->parseController(OrphanRouteController::class);
+        $this->shouldThrow(new \Exception('An autowired route declares a parent of nowhere, but nowhere is not defined.'))
+            ->during('compile');
+    }
+
     function it_lets_children_have_same_names($routeStack)
     {
         $routeStack->addRoute('foocrud', [
@@ -220,7 +284,6 @@ class RouterServiceSpec extends ObjectBehavior
     function it_skips_other_annotations()
     {
         include __DIR__ . '/../../CirclicalAutoWire/Controller/OtherAnnotationsController.php';
-        AnnotationRegistry::registerAutoloadNamespace("Spec\\CirclicalAutoWire\\Annotations", realpath(__DIR__ . "/../../../"));
 
         $this->shouldNotThrow(\Error::class)->during('parseController', [OtherAnnotationsController::class]);
     }
@@ -228,7 +291,6 @@ class RouterServiceSpec extends ObjectBehavior
     function it_skips_other_annotations_type_error()
     {
         include __DIR__ . '/../../CirclicalAutoWire/Controller/OtherAnnotationsTypeErrorController.php';
-        AnnotationRegistry::registerAutoloadNamespace("Spec\\CirclicalAutoWire\\Annotations", realpath(__DIR__ . "/../../../"));
 
         //this should be thrown, but I'm unable to force it...
 //        $this->shouldThrow(\TypeError::class)->during('parseController', [OtherAnnotationsTypeErrorController::class]);

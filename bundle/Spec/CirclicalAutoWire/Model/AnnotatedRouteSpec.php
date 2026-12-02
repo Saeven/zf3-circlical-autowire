@@ -105,4 +105,40 @@ class AnnotatedRouteSpec extends ObjectBehavior
             ],
         ]);
     }
+
+    function it_exposes_its_parent()
+    {
+        $route = new Route();
+        $route->parent = 'icecream';
+        $this->beConstructedWith($route, self::DUMMY_CONTROLLER, self::DUMMY_METHOD);
+        $this->getParent()->shouldBe('icecream');
+    }
+
+    function it_returns_children_by_name()
+    {
+        $child = new AnnotatedRoute(new Route(), self::DUMMY_CONTROLLER, self::DUMMY_METHOD);
+        $this->beConstructedWith(new Route(), self::DUMMY_CONTROLLER, self::DUMMY_METHOD);
+        $this->addChild('eat', $child);
+        $this->getChild('eat')->shouldBe($child);
+        $this->getChild('missing')->shouldBeNull();
+    }
+
+    function it_processes_routes_with_priority()
+    {
+        $route = new Route();
+        $route->value = "/foo";
+        $route->priority = 10;
+        $this->beConstructedWith($route, self::DUMMY_CONTROLLER, self::DUMMY_METHOD);
+        $this->toArray()->shouldBeLike([
+            'type' => Literal::class,
+            'options' => [
+                'route' => '/foo',
+                'defaults' => [
+                    'controller' => self::DUMMY_CONTROLLER,
+                    'action' => self::DUMMY_METHOD,
+                ],
+            ],
+            'priority' => 10,
+        ]);
+    }
 }
