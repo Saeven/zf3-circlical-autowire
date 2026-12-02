@@ -114,8 +114,13 @@ final class RouterService
                 }
 
                 $parentRoute = $routes[$baseRouteName];
+                $parentName = $baseRouteName;
                 for ($i = 0; $i < count($routePath) - 1; $i++) {
+                    $parentName .= '/' . $routePath[$i];
                     $parentRoute = $parentRoute->getChild($routePath[$i]);
+                    if (!$parentRoute) {
+                        throw new Exception("An autowired route declares a parent of $parentName, but $parentName is not defined.");
+                    }
                 }
                 $parentRoute->addChild(end($routePath), $annotatedRoute);
             }

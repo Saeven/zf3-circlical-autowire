@@ -7,7 +7,11 @@ use Interop\Container\ContainerInterface;
 use PhpSpec\ObjectBehavior;
 use Spec\CirclicalAutoWire\Controller\AnnotatedController;
 use Spec\CirclicalAutoWire\Controller\ControllerWithParameters;
+use Spec\CirclicalAutoWire\Controller\ControllerWithOptionalParameters;
+use Spec\CirclicalAutoWire\Controller\ControllerWithUnionParameter;
 use Spec\CirclicalAutoWire\Controller\ControllerWithUnresolvableParameter;
+use Spec\CirclicalAutoWire\Controller\ControllerWithUntypedParameter;
+use Laminas\Router\Http\TreeRouteStack;
 use Laminas\ServiceManager\Exception\ServiceNotCreatedException;
 use Spec\CirclicalAutoWire\Form\DummyForm;
 use Spec\CirclicalAutoWire\Model\DummyObject;
@@ -67,4 +71,30 @@ class ReflectionFactorySpec extends ObjectBehavior
             ->during('__invoke', [$interface, ControllerWithUnresolvableParameter::class]);
     }
 
+    function it_resolves_the_first_available_class_in_a_union_type(ContainerInterface $interface, DummyObject $dummyObject)
+    {
+        $interface->get(TreeRouteStack::class)->willThrow(new \RuntimeException('not registered'));
+        $interface->get(DummyObject::class)->willReturn($dummyObject);
+
+        $this->__invoke($interface, ControllerWithUnionParameter::class)
+            ->dependency->shouldBe($dummyObject);
+    }
+
+    function it_falls_back_to_default_values(ContainerInterface $interface)
+    {
+        $interface->get(TreeRouteStack::class)->willThrow(new \RuntimeException('not registered'));
+
+        $controller = $this->__invoke($interface, ControllerWithOptionalParameters::class);
+        $controller->untyped->shouldBe('fallback');
+        $controller->limit->shouldBe(5);
+        $controller->router->shouldBeNull();
+    }
+
+    function it_explains_parameters_it_cannot_resolve(ContainerInterface $interface)
+    {
+        $this->shouldThrow(new ServiceNotCreatedException(
+            ReflectionFactory::class . " couldn't satisfy parameter \$mystery of " . ControllerWithUntypedParameter::class
+            . '::__construct(): it has no class type to resolve and no default value'
+        ))->during('__invoke', [$interface, ControllerWithUntypedParameter::class]);
+    }
 }

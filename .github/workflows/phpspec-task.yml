@@ -1,6 +1,6 @@
 name: PHPSpec-Tests
 
-on: push
+on: [ push, pull_request ]
 
 jobs:
   phpspec-tests:

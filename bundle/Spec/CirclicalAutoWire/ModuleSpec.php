@@ -174,6 +174,6 @@ class ModuleSpec extends ObjectBehavior
     function it_can_properly_scan_controllers()
     {
         $controllers = $this->scanForControllers([__DIR__ . '/Controller']);
-        $controllers->shouldHaveCount(12);
+        $controllers->shouldHaveCount(16);
     }
 }

@@ -6,6 +6,7 @@ use Spec\CirclicalAutoWire\Controller\AnnotatedController;
 use Spec\CirclicalAutoWire\Controller\ChildRouteController;
 use Spec\CirclicalAutoWire\Controller\DistantChildRouteController;
 use Spec\CirclicalAutoWire\Controller\GrandchildRouteController;
+use Spec\CirclicalAutoWire\Controller\MissingMiddleParentController;
 use Spec\CirclicalAutoWire\Controller\OrphanRouteController;
 use Spec\CirclicalAutoWire\Controller\OtherAnnotationsController;
 use Spec\CirclicalAutoWire\Controller\OtherAnnotationsTypeErrorController;
@@ -225,6 +226,14 @@ class RouterServiceSpec extends ObjectBehavior
     {
         $this->parseController(OrphanRouteController::class);
         $this->shouldThrow(new \Exception('An autowired route declares a parent of nowhere, but nowhere is not defined.'))
+            ->during('compile');
+    }
+
+    function it_refuses_to_compile_routes_whose_intermediate_parent_is_undefined()
+    {
+        $this->parseController(ChildRouteController::class);
+        $this->parseController(MissingMiddleParentController::class);
+        $this->shouldThrow(new \Exception('An autowired route declares a parent of icecream/nowhere, but icecream/nowhere is not defined.'))
             ->during('compile');
     }
 
