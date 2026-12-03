@@ -4,7 +4,9 @@ namespace Spec\CirclicalAutoWire;
 
 use CirclicalAutoWire\Module;
 use CirclicalAutoWire\Service\RouterService;
+use PhpSpec\Exception\Example\FailureException;
 use PhpSpec\ObjectBehavior;
+use Spec\CirclicalAutoWire\Fixture\Controller\DemoController;
 use Prophecy\Argument;
 use Psr\Container\ContainerInterface;
 use Laminas\EventManager\EventManager;
@@ -106,6 +108,48 @@ class ModuleSpec extends ObjectBehavior
         $this->onBootstrap($mvcEvent);
     }
 
+    function it_compiles_routes_from_loaded_modules_during_bootstrap(MvcEvent $mvcEvent, Application $application, ContainerInterface $container, ModuleEvent $demoModule, ModuleEvent $missingModule)
+    {
+        require_once __DIR__ . '/Fixture/ModuleRoot/module/Demo/src/Controller/DemoController.php';
+
+        $compileTo = tempnam(sys_get_temp_dir(), 'autowire');
+        $mvcEvent->getApplication()->willReturn($application);
+        $application->getServiceManager()->willReturn($container);
+
+        Module::overrideIsConsole(false);
+
+        $container->get('config')->willReturn([
+            'circlical' => [
+                'autowire' => [
+                    'production_mode' => false,
+                    'compile_to' => $compileTo,
+                ],
+            ],
+        ]);
+        $container->get(RouterService::class)->willReturn(new RouterService(new TreeRouteStack()));
+
+        // Demo exists under module/, Missing does not and must be skipped
+        $demoModule->getModuleName()->willReturn('Demo');
+        $missingModule->getModuleName()->willReturn('Missing');
+        $this->moduleLoaded($demoModule);
+        $this->moduleLoaded($missingModule);
+
+        $cwd = getcwd();
+        chdir(__DIR__ . '/Fixture/ModuleRoot');
+        try {
+            $this->onBootstrap($mvcEvent);
+        } finally {
+            chdir($cwd);
+        }
+
+        $compiled = include $compileTo;
+        unlink($compileTo);
+
+        if (($compiled['demo']['options']['defaults']['controller'] ?? null) !== DemoController::class) {
+            throw new FailureException('Expected the Demo module controller route to be compiled, got: ' . var_export($compiled, true));
+        }
+    }
+
     function it_skips_compiling_in_prod_mode(MvcEvent $mvcEvent, Application $application, ContainerInterface $container)
     {
         $mvcEvent->getApplication()->willReturn($application);
@@ -130,6 +174,6 @@ class ModuleSpec extends ObjectBehavior
     function it_can_properly_scan_controllers()
     {
         $controllers = $this->scanForControllers([__DIR__ . '/Controller']);
-        $controllers->shouldHaveCount(9);
+        $controllers->shouldHaveCount(16);
     }
 }

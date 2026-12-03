@@ -39,7 +39,7 @@ final class AnnotatedRoute
         $this->children[$routeName] = $route;
     }
 
-    public function getChild(string $routeName): ?string
+    public function getChild(string $routeName): ?AnnotatedRoute
     {
         return $this->children[$routeName] ?? null;
     }

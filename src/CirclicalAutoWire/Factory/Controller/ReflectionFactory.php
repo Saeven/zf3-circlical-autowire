@@ -7,6 +7,7 @@ namespace CirclicalAutoWire\Factory\Controller;
 use Exception;
 use Laminas\EventManager\EventManager;
 use Laminas\Form\FormElementManager;
+use Laminas\ServiceManager\Exception\ServiceNotCreatedException;
 use Laminas\ServiceManager\Factory\AbstractFactoryInterface;
 use Laminas\Validator\ValidatorPluginManager;
 use Psr\Container\ContainerExceptionInterface;
@@ -14,9 +15,12 @@ use Psr\Container\ContainerInterface;
 use Psr\Container\NotFoundExceptionInterface;
 use ReflectionClass;
 use ReflectionException;
+use ReflectionNamedType;
+use ReflectionParameter;
+use ReflectionUnionType;
 
-use function array_key_exists;
 use function preg_match;
+use function sprintf;
 use function substr;
 
 final class ReflectionFactory implements AbstractFactoryInterface
@@ -45,50 +49,90 @@ final class ReflectionFactory implements AbstractFactoryInterface
     /**
      * @return object
      * @inheritDoc
-     * @throws NotFoundExceptionInterface
-     * @throws ContainerExceptionInterface
      * @throws ReflectionException
+     * @throws ServiceNotCreatedException
      */
     public function __invoke(ContainerInterface $container, $requestedName, ?array $options = null)
     {
         $class = new ReflectionClass($requestedName);
-        $parentLocator = $container;
+        $constructor = $class->getConstructor();
 
-        if ($constructor = $class->getConstructor()) {
-            if ($parameters = $constructor->getParameters()) {
-                $parameterInstances = [];
+        if (!$constructor || !$constructor->getParameters()) {
+            return new $requestedName();
+        }
 
-                foreach ($parameters as $parameter) {
-                    if ($parameter->getType()) {
-                        if ($parameter->getName() === 'config' && $parameter->getType()->getName() === 'array') {
-                            $parameterInstances[] = $parentLocator->get('config');
-                            continue;
-                        }
+        $parameterInstances = [];
+        foreach ($constructor->getParameters() as $parameter) {
+            $parameterInstances[] = $this->resolveParameter($container, $requestedName, $parameter);
+        }
 
-                        $className = $parameter->getType()->getName();
-                        if (array_key_exists($className, static::$aliases)) {
-                            $className = static::$aliases[$className];
-                        }
+        return $class->newInstanceArgs($parameterInstances);
+    }
 
-                        try {
-                            if (preg_match("/([[:alpha:]]+)\\\\Form\\\\/u", $className)) {
-                                $parameterInstances[] = $parentLocator->get('FormElementManager')->get($className);
-                            } elseif ($className === EventManager::class) {
-                                $parameterInstances[] = $parentLocator->get('Application')->getEventManager();
-                            } else {
-                                $parameterInstances[] = $parentLocator->get($className);
-                            }
-                        } catch (Exception $exception) {
-                            echo $exception->getMessage();
-                            die(self::class . " couldn't create an instance of <b>$className</b> to satisfy the constructor for <b>$requestedName</b> at param $parameter.");
-                        }
-                    }
-                }
+    /**
+     * Resolve one constructor parameter. Class types are fetched from the container (for union types, the first one
+     * that resolves wins); if nothing resolves, the parameter's default value is used when it has one.
+     *
+     * @return mixed
+     * @throws ReflectionException
+     * @throws ServiceNotCreatedException
+     */
+    private function resolveParameter(ContainerInterface $container, string $requestedName, ReflectionParameter $parameter)
+    {
+        $type = $parameter->getType();
+        if ($parameter->getName() === 'config' && $type instanceof ReflectionNamedType && $type->getName() === 'array') {
+            return $container->get('config');
+        }
 
-                return $class->newInstanceArgs($parameterInstances);
+        $failure = null;
+        $candidates = $type instanceof ReflectionUnionType ? $type->getTypes() : [$type];
+        foreach ($candidates as $candidate) {
+            // Skips untyped parameters, builtins (string, int, ...) and intersection types
+            if (!$candidate instanceof ReflectionNamedType || $candidate->isBuiltin()) {
+                continue;
+            }
+
+            try {
+                return $this->fetch($container, $candidate->getName());
+            } catch (Exception $exception) {
+                $failure = $exception;
             }
         }
 
-        return new $requestedName();
+        if ($parameter->isDefaultValueAvailable()) {
+            return $parameter->getDefaultValue();
+        }
+
+        throw new ServiceNotCreatedException(
+            sprintf(
+                "%s couldn't satisfy parameter $%s of %s::__construct(): %s",
+                self::class,
+                $parameter->getName(),
+                $requestedName,
+                $failure ? $failure->getMessage() : 'it has no class type to resolve and no default value'
+            ),
+            0,
+            $failure
+        );
+    }
+
+    /**
+     * @return mixed
+     * @throws NotFoundExceptionInterface
+     * @throws ContainerExceptionInterface
+     */
+    private function fetch(ContainerInterface $container, string $className)
+    {
+        $className = self::$aliases[$className] ?? $className;
+
+        if (preg_match("/([[:alpha:]]+)\\\\Form\\\\/u", $className)) {
+            return $container->get('FormElementManager')->get($className);
+        }
+
+        if ($className === EventManager::class) {
+            return $container->get('Application')->getEventManager();
+        }
+
+        return $container->get($className);
     }
 }

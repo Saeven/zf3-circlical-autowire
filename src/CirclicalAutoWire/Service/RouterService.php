@@ -7,7 +7,6 @@ namespace CirclicalAutoWire\Service;
 use CirclicalAutoWire\Annotations\Route;
 use CirclicalAutoWire\Model\AnnotatedRoute;
 use Doctrine\Common\Annotations\AnnotationReader;
-use Doctrine\Common\Annotations\AnnotationRegistry;
 use Exception;
 use Laminas\Router\Http\TreeRouteStack;
 use ReflectionClass;
@@ -16,7 +15,6 @@ use ReflectionMethod;
 
 use function array_shift;
 use function count;
-use function dirname;
 use function end;
 use function explode;
 use function ksort;
@@ -39,7 +37,6 @@ final class RouterService
 
     public function __construct(TreeRouteStack $router)
     {
-        AnnotationRegistry::registerAutoloadNamespace("CirclicalAutoWire\\Annotations", dirname(__DIR__, 2) . '/');
         $this->router = $router;
         $this->reader = new AnnotationReader();
         $this->annotations = [];
@@ -117,8 +114,13 @@ final class RouterService
                 }
 
                 $parentRoute = $routes[$baseRouteName];
+                $parentName = $baseRouteName;
                 for ($i = 0; $i < count($routePath) - 1; $i++) {
+                    $parentName .= '/' . $routePath[$i];
                     $parentRoute = $parentRoute->getChild($routePath[$i]);
+                    if (!$parentRoute) {
+                        throw new Exception("An autowired route declares a parent of $parentName, but $parentName is not defined.");
+                    }
                 }
                 $parentRoute->addChild(end($routePath), $annotatedRoute);
             }
